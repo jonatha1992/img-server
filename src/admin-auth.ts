@@ -1,0 +1,184 @@
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { Config } from "./config.ts";
+import { type ControlAppsSso, SsoRejected } from "./sso.ts";
+import type { Storage } from "./storage.ts";
+
+const COOKIE = "img_admin";
+const SESSION_TTL_MS = 12 * 3600 * 1000;
+const INTROSPECT_TTL_MS = 5 * 60 * 1000;
+const INTROSPECT_RETRY_MS = 30 * 1000;
+const MAX_SESSIONS = 200;
+const LOGIN_MAX = 20;
+const LOGIN_WINDOW_MS = 60 * 1000;
+
+type Session = {
+  id: string;
+  csrf: string;
+  scope: "all" | string;
+  ssoSessionId?: string;
+  expiresAt: number;
+  checkedAt: number;
+  check?: Promise<void>;
+};
+
+export type AdminAuthDeps = { sso?: ControlAppsSso; now?: () => number; fetchFn?: typeof fetch };
+
+const digest = (s: string) => createHash("sha256").update(s).digest();
+const safeEqual = (a: string, b: string) => timingSafeEqual(digest(a), digest(b));
+
+function readCookie(req: FastifyRequest): string | undefined {
+  const item = (req.headers.cookie ?? "").split(";").map((p) => p.trim()).find((p) => p.startsWith(`${COOKIE}=`));
+  return item?.slice(COOKIE.length + 1);
+}
+
+const text = (v: unknown, max: number): v is string => typeof v === "string" && v.length > 0 && v.length <= max;
+
+// Login humano del dashboard: SSO de Control Apps con respaldo local (claves) solo si el SSO no está
+// disponible. La API con token (/v1, /:project/image) no se toca: el dashboard la usa vía /admin/s.
+export function registerAdminAuth(app: FastifyInstance, config: Config, storage: Storage, deps: AdminAuthDeps = {}) {
+  const now = deps.now ?? Date.now;
+  const sessions = new Map<string, Session>();
+  const attempts = new Map<string, { count: number; resetAt: number }>();
+  const secure = config.publicUrl.startsWith("https://");
+
+  const cookieHeader = (value: string, maxAgeS: number) =>
+    `${COOKIE}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAgeS}${secure ? "; Secure" : ""}`;
+
+  function allowAttempt(ip: string): boolean {
+    const t = now();
+    if (attempts.size > 500) for (const [k, v] of attempts) if (v.resetAt <= t) attempts.delete(k);
+    const cur = attempts.get(ip);
+    if (!cur || cur.resetAt <= t) {
+      attempts.set(ip, { count: 1, resetAt: t + LOGIN_WINDOW_MS });
+      return true;
+    }
+    cur.count += 1;
+    return cur.count <= LOGIN_MAX;
+  }
+
+  function create(scope: string, ssoSessionId?: string): Session {
+    const t = now();
+    for (const [id, s] of sessions) if (s.expiresAt <= t) sessions.delete(id);
+    while (sessions.size >= MAX_SESSIONS) sessions.delete(sessions.keys().next().value as string);
+    const session: Session = {
+      id: randomBytes(32).toString("hex"), csrf: randomBytes(16).toString("hex"),
+      scope, ssoSessionId, expiresAt: t + SESSION_TTL_MS, checkedAt: t,
+    };
+    sessions.set(session.id, session);
+    return session;
+  }
+
+  function localScope(password: string): string | undefined {
+    if (config.adminKey && safeEqual(config.adminKey, password)) return "all";
+    for (const [project, key] of config.keys) if (safeEqual(key, password)) return project;
+    return undefined;
+  }
+
+  async function refresh(s: Session): Promise<void> {
+    const active = await deps.sso?.introspect(s.ssoSessionId as string);
+    if (active === false) sessions.delete(s.id);
+    else s.checkedAt = active === true ? now() : now() - INTROSPECT_TTL_MS + INTROSPECT_RETRY_MS;
+  }
+
+  async function authenticate(req: FastifyRequest, reply: FastifyReply): Promise<Session | undefined> {
+    const id = readCookie(req);
+    const s = id ? sessions.get(id) : undefined;
+    if (!s || s.expiresAt <= now()) {
+      if (s) sessions.delete(s.id);
+      reply.code(401).send({ error: "sesión inválida" });
+      return undefined;
+    }
+    if (s.ssoSessionId && now() - s.checkedAt >= INTROSPECT_TTL_MS) {
+      s.check ??= refresh(s).finally(() => { s.check = undefined; });
+      await s.check;
+      if (!sessions.has(s.id)) {
+        reply.code(401).send({ error: "sesión revocada" });
+        return undefined;
+      }
+    }
+    if (req.method !== "GET" && (typeof req.headers["x-csrf-token"] !== "string" || !safeEqual(s.csrf, req.headers["x-csrf-token"]))) {
+      reply.code(403).send({ error: "csrf inválido" });
+      return undefined;
+    }
+    return s;
+  }
+
+  const view = (s: Session) => ({ csrf: s.csrf, projects: s.scope === "all" ? [...config.keys.keys()] : [s.scope] });
+
+  app.post("/admin/login", async (req, reply) => {
+    const body = (req.body ?? {}) as { usuario?: unknown; password?: unknown };
+    if (!text(body.usuario, 254) || !text(body.password, 200)) return reply.code(400).send({ error: "faltan usuario y clave" });
+    if (!allowAttempt(req.ip)) return reply.header("Retry-After", "60").code(429).send({ error: "demasiados intentos" });
+
+    let scope: string | undefined;
+    let ssoSessionId: string | undefined;
+    if (deps.sso) {
+      try {
+        const grant = await deps.sso.login(body.usuario, body.password);
+        if (grant) {
+          scope = "all";
+          ssoSessionId = grant.sessionId;
+        } else {
+          app.log.warn("login: SSO caído, se usa el login local");
+          scope = localScope(body.password);
+        }
+      } catch (err) {
+        if (!(err instanceof SsoRejected)) throw err;
+        const error = err.status === 403 ? "sin acceso a esta app" : err.status === 401 ? "usuario o clave incorrectos" : "SSO no disponible";
+        return reply.code(err.status).send({ error });
+      }
+    } else {
+      scope = localScope(body.password);
+    }
+    if (!scope) return reply.code(401).send({ error: "usuario o clave incorrectos" });
+
+    const session = create(scope, ssoSessionId);
+    return reply.header("Set-Cookie", cookieHeader(session.id, SESSION_TTL_MS / 1000)).send(view(session));
+  });
+
+  app.get("/admin/session", async (req, reply) => {
+    const s = await authenticate(req, reply);
+    return s ? view(s) : undefined;
+  });
+
+  app.post("/admin/logout", async (req, reply) => {
+    const s = await authenticate(req, reply);
+    if (!s) return;
+    sessions.delete(s.id);
+    if (s.ssoSessionId) await deps.sso?.logout(s.ssoSessionId);
+    return reply.header("Set-Cookie", cookieHeader("", 0)).send({ ok: true });
+  });
+
+  app.get("/admin/s/stats", async (req, reply) => {
+    const s = await authenticate(req, reply);
+    if (!s) return;
+    const projects = view(s).projects;
+    return { ...(await storage.stats(projects)), projects };
+  });
+
+  // Reenvía las llamadas del panel a la API con token inyectando la clave del proyecto en el servidor.
+  app.route({
+    method: ["GET", "POST", "DELETE"],
+    url: "/admin/s/v1/:project/*",
+    handler: async (req, reply) => {
+      const s = await authenticate(req, reply);
+      if (!s) return;
+      const { project, "*": rest } = req.params as { project: string; "*": string };
+      const key = config.keys.get(project);
+      if (!key || (s.scope !== "all" && s.scope !== project) || rest.split("/").includes("..")) {
+        return reply.code(404).send({ error: "not found" });
+      }
+      const query = req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : "";
+      const headers: Record<string, string> = { "x-api-key": key };
+      if (req.headers["content-type"]) headers["content-type"] = req.headers["content-type"];
+      const res = await app.inject({
+        method: req.method as "GET" | "POST" | "DELETE",
+        url: `/v1/${project}/${rest}${query}`,
+        headers,
+        payload: req.method === "POST" ? req.raw : undefined,
+      });
+      return reply.code(res.statusCode).type(String(res.headers["content-type"] ?? "application/json")).send(res.rawPayload);
+    },
+  });
+}

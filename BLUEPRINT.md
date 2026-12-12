@@ -10,7 +10,7 @@ Servicio de imágenes (upload, entrega con transformaciones, borrado, listado) c
 - Transformaciones al estilo Cloudinary acotadas a w/h/c/q/f; lo desconocido da 400.
 
 ## Archivos clave
-- `src/app.ts` rutas, auth, CORS · `src/transforms.ts` parseo y render · `src/storage.ts` disco · `src/config.ts` env · `src/dashboard.ts` consola web visual
+- `src/app.ts` rutas, auth, CORS · `src/transforms.ts` parseo y render · `src/storage.ts` disco · `src/config.ts` env · `src/dashboard.ts` consola web visual · `src/sso.ts` cliente SSO · `src/admin-auth.ts` sesiones y proxy del panel
 - `deploy/docker-compose.yml` (Traefik labels, puerto 127.0.0.1:3940, volumen `img_data`)
 - `test/api.test.ts` · `test/dashboard.test.ts`
 
@@ -20,5 +20,6 @@ Servicio de imágenes (upload, entrega con transformaciones, borrado, listado) c
 - DNS pendiente/estado: ver notas del último cambio.
 
 ## Cambios recientes
+- Login del panel /admin vía Control Apps (`POST /sso/password`, introspect cada 5 min, sesión 12 h en cookie HttpOnly). Respaldo con claves locales solo si el SSO no responde o su config está incompleta. El panel usa `/admin/s/*` (proxy con sesión); la API con token no cambió. Env: SSO_ISSUER, SSO_CLIENT_ID, SSO_CLIENT_SECRET (SSO_TOKEN_URL y SSO_REDIRECT_URI sin uso en este flujo).
 - Dashboard web interactivo (/admin y /dashboard) con autenticación por AdminKey / API Key, métricas globales de almacenamiento y caché, galería con miniaturas por proyecto, probador de transformaciones presets/custom con copia de URL al portapapeles, subida drag & drop y borrado de imágenes.
 - Versión inicial.

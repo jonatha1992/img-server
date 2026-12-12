@@ -137,21 +137,22 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
   <div id="login-overlay">
     <div class="login-box">
       <h2>Acceso al Panel</h2>
-      <p>Ingresá la Admin Key para ver métricas globales, o la API Key del proyecto.</p>
+      <p>Ingresá con tu usuario de Control Apps.</p>
       <div class="form-group">
-        <label for="input-key">Clave de Acceso</label>
+        <label for="input-user">Usuario</label>
+        <input type="text" id="input-user" autocomplete="username" placeholder="correo@dominio.com">
+      </div>
+      <div class="form-group">
+        <label for="input-key">Contraseña</label>
         <div class="pw-input-wrapper">
-          <input type="password" id="input-key" placeholder="Admin Key o API Key..." autocomplete="current-password">
+          <input type="password" id="input-key" autocomplete="current-password">
           <button type="button" class="pw-eye-btn" id="eye-btn" aria-label="Mostrar clave" title="Mostrar u ocultar clave">
             <svg id="eye-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
           </button>
         </div>
       </div>
-      <div class="form-group">
-        <label for="input-project-manual">Proyecto por defecto (opcional si es Admin)</label>
-        <input type="text" id="input-project-manual" placeholder="ej. showroomisabella">
-      </div>
       <button class="btn btn-primary" id="btn-login" style="width: 100%;">Entrar</button>
+      <p id="login-error" role="alert" style="color: var(--danger); margin: 0.75rem 0 0; display: none;"></p>
     </div>
   </div>
 
@@ -275,7 +276,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
   <script>
     (() => {
       const state = {
-        apiKey: localStorage.getItem('img_admin_key') || '',
+        csrf: '',
         project: localStorage.getItem('img_project') || '',
         projects: [],
         stats: null,
@@ -324,13 +325,18 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 
       async function apiFetch(url, options = {}) {
         const headers = options.headers || {};
-        if (state.apiKey) headers['x-api-key'] = state.apiKey;
-        return fetch(url, { ...options, headers });
+        if (state.csrf) headers['x-csrf-token'] = state.csrf;
+        const res = await fetch(url, { ...options, headers, credentials: 'same-origin' });
+        if (res.status === 401 && state.csrf) {
+          state.csrf = '';
+          checkAuth();
+        }
+        return res;
       }
 
       async function loadStats() {
         try {
-          const res = await apiFetch('/admin/api/stats');
+          const res = await apiFetch('/admin/s/stats');
           if (res.ok) {
             const data = await res.json();
             state.stats = data;
@@ -373,7 +379,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
           const prefix = $('#search-prefix').value.trim();
           const q = new URLSearchParams({ limit: '100' });
           if (prefix) q.set('prefix', prefix);
-          const res = await apiFetch('/v1/' + encodeURIComponent(state.project) + '/list?' + q.toString());
+          const res = await apiFetch('/admin/s/v1/' + encodeURIComponent(state.project) + '/list?' + q.toString());
           if (res.ok) {
             const data = await res.json();
             state.images = data.resources || [];
@@ -484,7 +490,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
         const btn = $('#btn-delete-img');
         btn.disabled = true;
         try {
-          const res = await apiFetch('/v1/' + encodeURIComponent(state.project) + '/' + state.selectedImage.public_id, {
+          const res = await apiFetch('/admin/s/v1/' + encodeURIComponent(state.project) + '/' + state.selectedImage.public_id, {
             method: 'DELETE',
           });
           if (res.ok) {
@@ -555,7 +561,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
         if (folder) fd.append('folder', folder);
 
         try {
-          const res = await apiFetch('/v1/' + encodeURIComponent(state.project) + '/upload', {
+          const res = await apiFetch('/admin/s/v1/' + encodeURIComponent(state.project) + '/upload', {
             method: 'POST',
             body: fd,
           });
@@ -591,8 +597,14 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
       });
 
       // Login & Init
+      function showLogin(message) {
+        const err = $('#login-error');
+        err.textContent = message || '';
+        err.style.display = message ? 'block' : 'none';
+      }
+
       function checkAuth() {
-        if (state.apiKey) {
+        if (state.csrf) {
           $('#login-overlay').style.display = 'none';
           $('#main-content').style.display = 'flex';
           $('#btn-logout').style.display = 'inline-flex';
@@ -605,31 +617,64 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
         }
       }
 
-      $('#btn-login').addEventListener('click', () => {
-        const key = $('#input-key').value.trim();
-        const proj = $('#input-project-manual').value.trim();
-        if (!key) {
-          showToast('Ingresá una clave válida', 'error');
+      async function login() {
+        const usuario = $('#input-user').value.trim();
+        const password = $('#input-key').value;
+        if (!usuario || !password) {
+          showLogin('Ingresá usuario y contraseña');
           return;
         }
-        state.apiKey = key;
-        localStorage.setItem('img_admin_key', key);
-        if (proj) {
-          state.project = proj;
-          localStorage.setItem('img_project', proj);
+        const btn = $('#btn-login');
+        btn.disabled = true;
+        try {
+          const res = await fetch('/admin/login', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ usuario, password }),
+            credentials: 'same-origin',
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            showLogin(data.error || 'No se pudo iniciar sesión');
+            return;
+          }
+          $('#input-key').value = '';
+          showLogin('');
+          state.csrf = data.csrf;
+          state.projects = data.projects || [];
+          if (!state.projects.includes(state.project)) state.project = state.projects[0] || '';
+          checkAuth();
+        } catch (e) {
+          showLogin('Error de red al iniciar sesión');
+        } finally {
+          btn.disabled = false;
         }
-        checkAuth();
+      }
+
+      $('#btn-login').addEventListener('click', login);
+      $('#input-key').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') login();
       });
 
-      $('#btn-logout').addEventListener('click', () => {
-        state.apiKey = '';
+      $('#btn-logout').addEventListener('click', async () => {
+        await apiFetch('/admin/logout', { method: 'POST' }).catch(() => null);
+        state.csrf = '';
         state.project = '';
-        localStorage.removeItem('img_admin_key');
         localStorage.removeItem('img_project');
         checkAuth();
       });
 
-      checkAuth();
+      fetch('/admin/session', { credentials: 'same-origin' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data) {
+            state.csrf = data.csrf;
+            state.projects = data.projects || [];
+            if (!state.projects.includes(state.project)) state.project = state.projects[0] || '';
+          }
+        })
+        .catch(() => null)
+        .finally(checkAuth);
     })();
   </script>
 </body>

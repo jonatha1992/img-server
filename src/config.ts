@@ -1,3 +1,5 @@
+import type { SsoConfig } from "./sso.ts";
+
 export type Config = {
   dataDir: string;
   publicUrl: string;
@@ -5,6 +7,7 @@ export type Config = {
   adminKey?: string;
   extraOrigins: string[];
   maxBytes: number;
+  sso?: Partial<SsoConfig>;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -20,5 +23,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     adminKey: env.ADMIN_KEY || env.API_KEY_ADMIN || undefined,
     extraOrigins: (env.CORS_ORIGINS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
     maxBytes: 10 * 1024 * 1024,
+    sso: {
+      issuer: env.SSO_ISSUER?.trim().replace(/\/$/, "") || undefined,
+      clientId: env.SSO_CLIENT_ID?.trim() || undefined,
+      clientSecret: env.SSO_CLIENT_SECRET || undefined,
+    },
   };
 }

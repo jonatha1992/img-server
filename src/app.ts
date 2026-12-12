@@ -6,8 +6,10 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { type AdminAuthDeps, registerAdminAuth } from "./admin-auth.ts";
 import type { Config } from "./config.ts";
 import { DASHBOARD_HTML } from "./dashboard.ts";
+import { ssoFromConfig } from "./sso.ts";
 import { type Ext, isValidId, Storage } from "./storage.ts";
 import {
   chooseFormat, CONTENT_TYPES, isTransformSegment, parseTransforms, render, type OutFmt,
@@ -17,7 +19,7 @@ const IMMUTABLE = "public, max-age=31536000, immutable";
 const FORMATS: Record<string, Ext> = { jpeg: "jpg", png: "png", webp: "webp", gif: "gif" };
 const digest = (s: string) => createHash("sha256").update(s).digest();
 
-export function buildApp(config: Config) {
+export function buildApp(config: Config, deps: AdminAuthDeps = {}) {
   const app = Fastify();
   const storage = new Storage(config.dataDir);
 
@@ -35,6 +37,8 @@ export function buildApp(config: Config) {
     allowedHeaders: ["X-API-Key", "Content-Type"],
   });
   app.register(multipart, { limits: { fileSize: config.maxBytes, files: 1 } });
+
+  registerAdminAuth(app, config, storage, { ...deps, sso: deps.sso ?? ssoFromConfig(config.sso ?? {}, app.log, deps.fetchFn) });
 
   app.get("/health", async () => ({ status: "ok" }));
 
