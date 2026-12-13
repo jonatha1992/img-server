@@ -49,8 +49,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
       top: 0;
       z-index: 50;
     }
-    .brand { display: flex; align-items: center; gap: 0.75rem; text-decoration: none; color: inherit; }
-    .brand { min-height: 44px; }
+    .brand { display: flex; align-items: center; gap: 0.75rem; text-decoration: none; color: inherit; min-height: 44px; }
     .brand-icon { width: 32px; height: 32px; background: var(--primary); border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: center; color: #fff; }
     .brand-title { font-weight: 700; font-size: 1.125rem; letter-spacing: -0.02em; }
     .brand-badge { font-size: 0.75rem; font-weight: 600; background: var(--primary-subtle); color: var(--primary-text); padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(147, 197, 253, 0.3); }
@@ -120,7 +119,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     .spinner { width: 16px; height: 16px; border: 2px solid rgba(255, 255, 255, 0.2); border-top-color: currentColor; border-radius: 50%; animation: spin 0.6s linear infinite; display: inline-block; }
     @keyframes spin { to { transform: rotate(360deg); } }
     .state-box { background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius); padding: 3rem 1.5rem; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; color: var(--text-muted); }
-    input, select, #btn-copy-url { min-height: 36px; }
+    button, .btn, input, select { min-height: 36px; }
     @media (max-width: 640px), (pointer: coarse) {
       button, .btn, input, select { min-height: 44px; }
       .btn-sm { padding: 0.5rem 0.9rem; }
@@ -675,7 +674,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
       fetch('/admin/session', { credentials: 'same-origin' })
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
-          if (data) {
+          if (data && data.csrf) {
             state.csrf = data.csrf;
             state.projects = data.projects || [];
             if (!state.projects.includes(state.project)) state.project = state.projects[0] || '';
