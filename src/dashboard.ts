@@ -144,7 +144,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
   <div id="login-overlay">
     <div class="login-box">
       <h2>Acceso al Panel</h2>
-      <p>Ingresá con tu usuario de Control Apps.</p>
+      <p>Ingresá con tu cuenta TecnoFusion.</p>
       <div class="form-group">
         <label for="input-user">Usuario</label>
         <input type="text" id="input-user" autocomplete="username" placeholder="correo@dominio.com">
