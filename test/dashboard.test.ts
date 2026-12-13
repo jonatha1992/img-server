@@ -34,6 +34,9 @@ describe("dashboard y stats", () => {
     assert.equal(res.statusCode, 200);
     assert.match(res.headers["content-type"] ?? "", /text\/html/);
     assert.match(res.body, /img-server &bull; Console/);
+    assert.doesNotMatch(res.body, /TecnoFusion|Control Apps|cuenta central|\bSSO\b/i);
+    assert.match(res.body, /Ingresá con tu usuario\./);
+    assert.match(res.body, />Iniciar sesión<\/button>/);
   });
 
   it("rechaza stats sin admin key", async () => {
