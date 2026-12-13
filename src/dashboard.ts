@@ -14,12 +14,13 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
       --surface-card: #182030;
       --border: #232e42;
       --border-focus: #3b82f6;
-      --primary: #3b82f6;
-      --primary-hover: #2563eb;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-text: #93c5fd;
       --primary-subtle: rgba(59, 130, 246, 0.12);
       --text-main: #f1f5f9;
       --text-muted: #94a3b8;
-      --text-dim: #64748b;
+      --text-dim: #8a99ae;
       --danger: #ef4444;
       --danger-hover: #dc2626;
       --success: #10b981;
@@ -49,12 +50,13 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
       z-index: 50;
     }
     .brand { display: flex; align-items: center; gap: 0.75rem; text-decoration: none; color: inherit; }
-    .brand-icon { width: 32px; height: 32px; background: linear-gradient(135deg, #3b82f6, #8b5cf6); border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.1rem; color: #fff; }
+    .brand { min-height: 44px; }
+    .brand-icon { width: 32px; height: 32px; background: var(--primary); border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: center; color: #fff; }
     .brand-title { font-weight: 700; font-size: 1.125rem; letter-spacing: -0.02em; }
-    .brand-badge { font-size: 0.75rem; font-weight: 600; background: var(--primary-subtle); color: var(--primary); padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(59, 130, 246, 0.25); }
+    .brand-badge { font-size: 0.75rem; font-weight: 600; background: var(--primary-subtle); color: var(--primary-text); padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(147, 197, 253, 0.3); }
     .header-actions { display: flex; align-items: center; gap: 0.75rem; }
     button, .btn {
-      font-family: inherit; font-size: 0.875rem; font-weight: 600; padding: 0.5rem 1rem; border-radius: var(--radius-sm); border: 1px solid transparent; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; transition: all 0.15s ease;
+      font-family: inherit; font-size: 0.875rem; font-weight: 600; padding: 0.5rem 1rem; border-radius: var(--radius-sm); border: 1px solid transparent; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     }
     button:disabled, .btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-primary { background: var(--primary); color: #fff; }
@@ -68,12 +70,12 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
       font-family: inherit; font-size: 0.875rem; background: var(--surface); border: 1px solid var(--border); color: var(--text-main); padding: 0.5rem 0.75rem; border-radius: var(--radius-sm); outline: none; transition: border-color 0.15s;
     }
     input:focus, select:focus { border-color: var(--border-focus); }
-    .pw-input-wrapper { position: relative; display: inline-flex; align-items: center; width: 100%; }
-    .pw-input-wrapper input { width: 100%; padding-right: 2.5rem; }
-    .pw-eye-btn { position: absolute; right: 0.5rem; background: transparent; border: none; color: var(--text-dim); padding: 0.25rem; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .pw-input-wrapper { display: flex; align-items: stretch; width: 100%; }
+    .pw-input-wrapper input { flex: 1; min-width: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+    .pw-eye-btn { flex: none; width: 44px; min-height: 44px; background: var(--surface); border: 1px solid var(--border); border-left: none; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; color: var(--text-muted); padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; }
     .pw-eye-btn:hover { color: var(--text-main); }
-    #login-overlay { position: fixed; inset: 0; background: rgba(11, 15, 23, 0.85); backdrop-filter: blur(12px); display: flex; align-items: center; justify-content: center; z-index: 100; padding: 1.5rem; }
-    .login-box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); width: 100%; max-width: 420px; padding: 2rem; box-shadow: var(--shadow); }
+    #login-overlay { position: fixed; inset: 0; background: rgba(11, 15, 23, 0.94); display: flex; align-items: center; justify-content: center; z-index: 100; padding: 1.5rem; }
+    .login-box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); width: 100%; max-width: 420px; padding: 2rem; }
     .login-box h2 { font-size: 1.25rem; font-weight: 700; margin-bottom: 0.5rem; }
     .login-box p { font-size: 0.875rem; color: var(--text-muted); margin-bottom: 1.5rem; }
     .form-group { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 1.25rem; }
@@ -81,7 +83,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     main { flex: 1; max-width: 1400px; width: 100%; margin: 0 auto; padding: 1.5rem; display: flex; flex-direction: column; gap: 1.5rem; }
     .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
     .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.25rem; display: flex; flex-direction: column; gap: 0.35rem; }
-    .stat-label { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim); }
+    .stat-label { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
     .stat-value { font-size: 1.75rem; font-weight: 700; color: var(--text-main); font-feature-settings: 'tnum'; }
     .stat-sub { font-size: 0.8125rem; color: var(--text-muted); }
     .controls-bar { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.25rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
@@ -96,7 +98,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     .image-id { font-family: 'JetBrains Mono', monospace; font-size: 0.8125rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .image-details { display: flex; align-items: center; gap: 0.75rem; font-size: 0.75rem; color: var(--text-muted); }
     .image-actions { display: flex; align-items: center; gap: 0.5rem; margin-top: auto; padding-top: 0.5rem; border-top: 1px solid rgba(255, 255, 255, 0.05); }
-    .modal-overlay { position: fixed; inset: 0; background: rgba(11, 15, 23, 0.8); backdrop-filter: blur(8px); display: flex; align-items: center; justify-content: center; z-index: 100; padding: 1.5rem; }
+    .modal-overlay { position: fixed; inset: 0; background: rgba(11, 15, 23, 0.9); display: flex; align-items: center; justify-content: center; z-index: 100; padding: 1.5rem; }
     .modal-box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); width: 100%; max-width: 840px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: var(--shadow); }
     .modal-header { padding: 1rem 1.5rem; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
     .modal-header h3 { font-size: 1.125rem; font-weight: 700; }
@@ -105,7 +107,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     .preview-stage img { max-width: 100%; max-height: 400px; object-fit: contain; }
     .presets-row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
     .preset-btn { font-size: 0.75rem; padding: 0.35rem 0.75rem; background: var(--surface-card); border: 1px solid var(--border); color: var(--text-muted); }
-    .preset-btn.active { background: var(--primary-subtle); border-color: var(--primary); color: var(--primary); }
+    .preset-btn.active { background: var(--primary-subtle); border-color: var(--primary-text); color: var(--primary-text); }
     .url-box { display: flex; gap: 0.5rem; align-items: center; }
     .url-box input { flex: 1; font-family: 'JetBrains Mono', monospace; font-size: 0.8125rem; }
     .drop-zone { border: 2px dashed var(--border); border-radius: var(--radius); padding: 2.5rem 1.5rem; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; cursor: pointer; }
@@ -118,13 +120,19 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     .spinner { width: 16px; height: 16px; border: 2px solid rgba(255, 255, 255, 0.2); border-top-color: currentColor; border-radius: 50%; animation: spin 0.6s linear infinite; display: inline-block; }
     @keyframes spin { to { transform: rotate(360deg); } }
     .state-box { background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius); padding: 3rem 1.5rem; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; color: var(--text-muted); }
-    @media (max-width: 640px) { header { padding: 0.75rem 1rem; } main { padding: 1rem; } .controls-bar { flex-direction: column; align-items: stretch; } .controls-left, .controls-right { width: 100%; justify-content: space-between; } .stats-grid { grid-template-columns: 1fr; } }
+    input, select, #btn-copy-url { min-height: 36px; }
+    @media (max-width: 640px), (pointer: coarse) {
+      button, .btn, input, select { min-height: 44px; }
+      .btn-sm { padding: 0.5rem 0.9rem; }
+      .modal-close { min-width: 44px; }
+    }
+    @media (max-width: 640px) { #auth-status { display: none; } .brand-title { white-space: nowrap; } #search-prefix { min-width: 0 !important; width: 100%; } #select-project { flex: 1; } header { padding: 0.75rem 1rem; } main { padding: 1rem; } .controls-bar { flex-direction: column; align-items: stretch; } .controls-left, .controls-right { width: 100%; justify-content: space-between; } .stats-grid { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
   <header>
     <a href="/admin" class="brand">
-      <div class="brand-icon">⚡</div>
+      <div class="brand-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg></div>
       <span class="brand-title">img-server &bull; Console</span>
       <span class="brand-badge">v1.0</span>
     </a>
@@ -204,7 +212,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     <div class="modal-box" style="max-width: 520px;">
       <div class="modal-header">
         <h3>Subir Nueva Imagen</h3>
-        <button class="btn btn-secondary btn-sm modal-close">✕</button>
+        <button class="btn btn-secondary btn-sm modal-close" aria-label="Cerrar">✕</button>
       </div>
       <div class="modal-body">
         <div class="form-group">
@@ -219,7 +227,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
           </div>
           <input type="file" id="file-input" accept="image/jpeg,image/png,image/webp,image/gif" style="display: none;">
         </div>
-        <div id="upload-file-info" style="display: none; font-size: 0.8125rem; color: var(--primary); font-weight: 600;"></div>
+        <div id="upload-file-info" style="display: none; font-size: 0.8125rem; color: var(--primary-text); font-weight: 600;"></div>
         <button class="btn btn-primary" id="btn-do-upload" style="width: 100%;" disabled>Subir Imagen</button>
       </div>
     </div>
@@ -230,17 +238,17 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     <div class="modal-box">
       <div class="modal-header">
         <h3 id="detail-title">Detalle de Imagen</h3>
-        <button class="btn btn-secondary btn-sm modal-close">✕</button>
+        <button class="btn btn-secondary btn-sm modal-close" aria-label="Cerrar">✕</button>
       </div>
       <div class="modal-body">
         <div class="preview-stage">
           <img id="detail-img" src="" alt="Preview">
         </div>
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.75rem; background: var(--surface-card); padding: 0.875rem; border-radius: var(--radius-sm); border: 1px solid var(--border); font-size: 0.8125rem;">
-          <div><span style="color: var(--text-dim); display: block; font-size: 0.7rem; text-transform: uppercase;">Dimensiones</span><b id="detail-dims">-</b></div>
-          <div><span style="color: var(--text-dim); display: block; font-size: 0.7rem; text-transform: uppercase;">Peso</span><b id="detail-size">-</b></div>
-          <div><span style="color: var(--text-dim); display: block; font-size: 0.7rem; text-transform: uppercase;">Formato</span><b id="detail-format">-</b></div>
-          <div><span style="color: var(--text-dim); display: block; font-size: 0.7rem; text-transform: uppercase;">Fecha</span><b id="detail-date">-</b></div>
+          <div><span style="color: var(--text-dim); display: block; font-size: 0.75rem; text-transform: uppercase;">Dimensiones</span><b id="detail-dims">-</b></div>
+          <div><span style="color: var(--text-dim); display: block; font-size: 0.75rem; text-transform: uppercase;">Peso</span><b id="detail-size">-</b></div>
+          <div><span style="color: var(--text-dim); display: block; font-size: 0.75rem; text-transform: uppercase;">Formato</span><b id="detail-format">-</b></div>
+          <div><span style="color: var(--text-dim); display: block; font-size: 0.75rem; text-transform: uppercase;">Fecha</span><b id="detail-date">-</b></div>
         </div>
         <div class="form-group">
           <label>Probador de Transformaciones (Presets)</label>
