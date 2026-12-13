@@ -5,6 +5,9 @@ import { type ControlAppsSso, SsoRejected } from "./sso.ts";
 import type { Storage } from "./storage.ts";
 
 const COOKIE = "img_admin";
+const STATE_COOKIE = "img_sso_state";
+const STATE_TTL_S = 600;
+const GENERIC_ERROR = "No se pudo iniciar sesión.";
 const SESSION_TTL_MS = 12 * 3600 * 1000;
 const INTROSPECT_TTL_MS = 5 * 60 * 1000;
 const INTROSPECT_RETRY_MS = 30 * 1000;
@@ -27,9 +30,9 @@ export type AdminAuthDeps = { sso?: ControlAppsSso; now?: () => number; fetchFn?
 const digest = (s: string) => createHash("sha256").update(s).digest();
 const safeEqual = (a: string, b: string) => timingSafeEqual(digest(a), digest(b));
 
-function readCookie(req: FastifyRequest): string | undefined {
-  const item = (req.headers.cookie ?? "").split(";").map((p) => p.trim()).find((p) => p.startsWith(`${COOKIE}=`));
-  return item?.slice(COOKIE.length + 1);
+function readCookie(req: FastifyRequest, name = COOKIE): string | undefined {
+  const item = (req.headers.cookie ?? "").split(";").map((p) => p.trim()).find((p) => p.startsWith(`${name}=`));
+  return item?.slice(name.length + 1);
 }
 
 const text = (v: unknown, max: number): v is string => typeof v === "string" && v.length > 0 && v.length <= max;
@@ -135,6 +138,38 @@ export function registerAdminAuth(app: FastifyInstance, config: Config, storage:
 
     const session = create(scope, ssoSessionId);
     return reply.header("Set-Cookie", cookieHeader(session.id, SESSION_TTL_MS / 1000)).send(view(session));
+  });
+
+  const stateCookie = (value: string, maxAgeS: number) =>
+    `${STATE_COOKIE}=${value}; HttpOnly; SameSite=Lax; Path=/admin/sso; Max-Age=${maxAgeS}${secure ? "; Secure" : ""}`;
+
+  // Ingreso directo desde el panel central: redirect con state + code. Crea la misma sesión que /admin/login.
+  app.get("/admin/sso/inicio", async (_req, reply) => {
+    const state = randomBytes(24).toString("hex");
+    const url = deps.sso?.authorizeUrl(state);
+    if (!url) return reply.redirect("/admin");
+    return reply.header("Set-Cookie", stateCookie(state, STATE_TTL_S)).header("Cache-Control", "no-store").redirect(url);
+  });
+
+  app.get("/admin/sso/callback", async (req, reply) => {
+    const { code, state } = req.query as { code?: unknown; state?: unknown };
+    const expected = readCookie(req, STATE_COOKIE);
+    const fail = () => reply.header("Set-Cookie", stateCookie("", 0)).header("Cache-Control", "no-store").code(400).type("text/html; charset=utf-8")
+      .send(`<!doctype html><meta charset="utf-8"><title>Imágenes</title><p>${GENERIC_ERROR} <a href="/admin">Volver</a></p>`);
+    if (!deps.sso || !expected || !text(state, 200) || !text(code, 500) || !safeEqual(expected, state)) return fail();
+    let grant: { sessionId: string } | null;
+    try {
+      grant = await deps.sso.exchangeCode(code);
+    } catch (err) {
+      if (err instanceof SsoRejected) return fail();
+      throw err;
+    }
+    if (!grant) return fail();
+    const session = create("all", grant.sessionId);
+    return reply
+      .header("Set-Cookie", [cookieHeader(session.id, SESSION_TTL_MS / 1000), stateCookie("", 0)])
+      .header("Cache-Control", "no-store")
+      .redirect("/admin");
   });
 
   app.get("/admin/session", async (req, reply) => {

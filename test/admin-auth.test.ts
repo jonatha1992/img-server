@@ -236,3 +236,65 @@ describe("sesión sin cookie", () => {
     assert.deepEqual(res.json(), { csrf: null, projects: [] });
   });
 });
+
+describe("ingreso directo", () => {
+  const ENV_REDIR = { ...ENV, SSO_REDIRECT_URI: "https://img.test/admin/sso/callback" };
+  const stateOf = (res: { headers: Record<string, unknown> }) => /img_sso_state=([0-9a-f]+)/.exec(String(res.headers["set-cookie"]))?.[1] ?? "";
+  const callback = (app: ReturnType<typeof buildApp>, query: string, state?: string) =>
+    app.inject({ method: "GET", url: `/admin/sso/callback?${query}`, headers: state ? { cookie: `img_sso_state=${state}` } : {} });
+
+  it("inicio redirige al proveedor con state aleatorio en cookie HttpOnly SameSite=Lax corta", async () => {
+    const app = makeApp(ENV_REDIR);
+    const a = await app.inject({ method: "GET", url: "/admin/sso/inicio" });
+    const state = stateOf(a);
+    const url = new URL(String(a.headers.location));
+    assert.equal(a.statusCode, 302);
+    assert.equal(`${url.origin}${url.pathname}`, "https://control.test/sso/authorize");
+    assert.deepEqual(Object.fromEntries(url.searchParams), { client_id: "img-server", redirect_uri: "https://img.test/admin/sso/callback", state, response_type: "code" });
+    assert.match(String(a.headers["set-cookie"]), /HttpOnly; SameSite=Lax; Path=\/admin\/sso; Max-Age=600; Secure/);
+    assert.notEqual(state, stateOf(await app.inject({ method: "GET", url: "/admin/sso/inicio" })));
+  });
+
+  it("callback con code válido crea la misma sesión que el login", async () => {
+    const app = makeApp(ENV_REDIR);
+    responder = (call) => (call.url.endsWith("/sso/token") ? json(200, { session_id: "sess-9", user: {} }) : json(200, { active: true }));
+    const state = stateOf(await app.inject({ method: "GET", url: "/admin/sso/inicio" }));
+    const res = await callback(app, `code=c1&state=${state}`, state);
+    assert.equal(res.statusCode, 302);
+    assert.equal(res.headers.location, "/admin");
+    assert.deepEqual(calls[0], {
+      url: "https://control.test/sso/token",
+      body: { client_id: "img-server", client_secret: "shh", grant_type: "authorization_code", code: "c1", redirect_uri: "https://img.test/admin/sso/callback" },
+    });
+    const cookie = (res.headers["set-cookie"] as string[]).find((c) => c.startsWith("img_admin="))?.split(";")[0] ?? "";
+    assert.match((res.headers["set-cookie"] as string[]).join("|"), /img_admin=[0-9a-f]+; HttpOnly; SameSite=Strict/);
+    const session = await app.inject({ method: "GET", url: "/admin/session", headers: { cookie } });
+    assert.deepEqual(session.json().projects, ["proya", "proyb"]);
+  });
+
+  it("state inválido, ausente o sin code da 400 genérico sin llamar al proveedor", async () => {
+    const app = makeApp(ENV_REDIR);
+    for (const res of [await callback(app, "code=c1&state=otro", "real"), await callback(app, "code=c1&state=real"), await callback(app, "state=real", "real")]) {
+      assert.equal(res.statusCode, 400);
+      assert.match(res.body, /No se pudo iniciar sesión\./);
+      assert.doesNotMatch(res.body, /Control Apps|TecnoFusion|SSO/i);
+    }
+    assert.equal(calls.length, 0);
+  });
+
+  it("code rechazado o proveedor caído da 400 sin sesión y sin crashear", async () => {
+    const app = makeApp(ENV_REDIR);
+    for (const reply of [() => json(400, { error: "invalid_grant" }), () => json(200, {}), () => { throw new TypeError("fetch failed"); }]) {
+      responder = reply;
+      const res = await callback(app, "code=c1&state=s1", "s1");
+      assert.equal(res.statusCode, 400);
+      assert.doesNotMatch(String(res.headers["set-cookie"]), /img_admin=/);
+    }
+  });
+
+  it("sin SSO_REDIRECT_URI el inicio vuelve al panel y el callback falla", async () => {
+    const app = makeApp();
+    assert.equal((await app.inject({ method: "GET", url: "/admin/sso/inicio" })).headers.location, "/admin");
+    assert.equal((await callback(app, "code=c1&state=s1", "s1")).statusCode, 400);
+  });
+});
