@@ -27,6 +27,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       issuer: env.SSO_ISSUER?.trim().replace(/\/$/, "") || undefined,
       clientId: env.SSO_CLIENT_ID?.trim() || undefined,
       clientSecret: env.SSO_CLIENT_SECRET || undefined,
+      redirectUri: env.SSO_REDIRECT_URI?.trim() || undefined,
     },
   };
 }

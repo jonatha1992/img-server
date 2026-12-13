@@ -1,4 +1,4 @@
-export type SsoConfig = { issuer: string; clientId: string; clientSecret: string };
+export type SsoConfig = { issuer: string; clientId: string; clientSecret: string; redirectUri?: string };
 export type SsoLog = { warn: (msg: string) => void };
 
 const TIMEOUT_MS = 5000;
@@ -65,6 +65,23 @@ export class ControlAppsSso {
     throw new SsoRejected(503);
   }
 
+  authorizeUrl(state: string): string | undefined {
+    if (!this.cfg.redirectUri) return undefined;
+    const q = new URLSearchParams({ client_id: this.cfg.clientId, redirect_uri: this.cfg.redirectUri, state, response_type: "code" });
+    return `${this.cfg.issuer}/sso/authorize?${q}`;
+  }
+
+  // Canjea el code del redirect. null = proveedor caído o sin redirect_uri; SsoRejected = code inválido o respuesta malformada.
+  async exchangeCode(code: string): Promise<{ sessionId: string } | null> {
+    if (!this.cfg.redirectUri) return null;
+    const reply = await this.post("token", { grant_type: "authorization_code", code, redirect_uri: this.cfg.redirectUri });
+    if (!reply) return null;
+    const body = reply.body as { session_id?: unknown } | null | undefined;
+    if (reply.status === 200 && typeof body?.session_id === "string" && body.session_id) return { sessionId: body.session_id };
+    this.log.warn(`SSO token: respuesta inválida (estado ${reply.status})`);
+    throw new SsoRejected(reply.status === 403 ? 403 : 401);
+  }
+
   // true/false si el proveedor lo afirma; null ante cualquier otra cosa (se conserva la sesión).
   async introspect(sessionId: string): Promise<boolean | null> {
     const reply = await this.post("introspect", { session_id: sessionId });
@@ -86,5 +103,5 @@ export function ssoFromConfig(cfg: Partial<SsoConfig>, log: SsoLog, fetchFn?: ty
     if (cfg.issuer || cfg.clientId || cfg.clientSecret) log.warn("SSO: configuración incompleta, se usa solo el login local");
     return undefined;
   }
-  return new ControlAppsSso({ issuer: cfg.issuer, clientId: cfg.clientId, clientSecret: cfg.clientSecret }, log, fetchFn);
+  return new ControlAppsSso({ issuer: cfg.issuer, clientId: cfg.clientId, clientSecret: cfg.clientSecret, redirectUri: cfg.redirectUri }, log, fetchFn);
 }
