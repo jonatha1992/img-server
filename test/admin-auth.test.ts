@@ -227,3 +227,12 @@ describe("proxy del panel hacia la API con token", () => {
     assert.equal((await app.inject({ method: "GET", url: "/v1/proya/list", headers: { cookie } })).statusCode, 401);
   });
 });
+
+describe("sesión sin cookie", () => {
+  it("GET /admin/session responde 200 sin csrf para no generar un 401 en la carga del panel", async () => {
+    const app = makeApp();
+    const res = await app.inject({ method: "GET", url: "/admin/session" });
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.json(), { csrf: null, projects: [] });
+  });
+});

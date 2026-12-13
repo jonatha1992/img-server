@@ -138,6 +138,7 @@ export function registerAdminAuth(app: FastifyInstance, config: Config, storage:
   });
 
   app.get("/admin/session", async (req, reply) => {
+    if (!readCookie(req)) return { csrf: null, projects: [] };
     const s = await authenticate(req, reply);
     return s ? view(s) : undefined;
   });
