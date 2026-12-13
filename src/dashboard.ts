@@ -143,8 +143,8 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 
   <div id="login-overlay">
     <div class="login-box">
-      <h2>Acceso al Panel</h2>
-      <p>Ingresá con tu cuenta TecnoFusion.</p>
+      <h2>Iniciar sesión</h2>
+      <p>Ingresá con tu usuario.</p>
       <div class="form-group">
         <label for="input-user">Usuario</label>
         <input type="text" id="input-user" autocomplete="username" placeholder="correo@dominio.com">
@@ -158,7 +158,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
           </button>
         </div>
       </div>
-      <button class="btn btn-primary" id="btn-login" style="width: 100%;">Entrar</button>
+      <button class="btn btn-primary" id="btn-login" style="width: 100%;">Iniciar sesión</button>
       <p id="login-error" role="alert" style="color: var(--danger); margin: 0.75rem 0 0; display: none;"></p>
     </div>
   </div>
@@ -642,7 +642,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
           });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) {
-            showLogin(data.error || 'No se pudo iniciar sesión');
+            showLogin(data.error || 'No se pudo iniciar sesión.');
             return;
           }
           $('#input-key').value = '';

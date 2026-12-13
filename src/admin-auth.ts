@@ -125,7 +125,7 @@ export function registerAdminAuth(app: FastifyInstance, config: Config, storage:
         }
       } catch (err) {
         if (!(err instanceof SsoRejected)) throw err;
-        const error = err.status === 403 ? "sin acceso a esta app" : err.status === 401 ? "usuario o clave incorrectos" : "SSO no disponible";
+        const error = err.status === 403 ? "sin acceso a esta app" : err.status === 401 ? "usuario o clave incorrectos" : "No se pudo iniciar sesión.";
         return reply.code(err.status).send({ error });
       }
     } else {
