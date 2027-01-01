@@ -8,19 +8,22 @@ import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { type AdminAuthDeps, registerAdminAuth } from "./admin-auth.ts";
 import type { Config } from "./config.ts";
-import { DASHBOARD_HTML } from "./dashboard.ts";
+import { renderDashboard } from "./dashboard.ts";
 import { ssoFromConfig } from "./sso.ts";
 import { type Ext, isValidId, Storage } from "./storage.ts";
 import {
   chooseFormat, CONTENT_TYPES, isTransformSegment, parseTransforms, render, type OutFmt,
 } from "./transforms.ts";
+import { type BuildInfo, loadBuildInfo } from "./version.ts";
 
 const IMMUTABLE = "public, max-age=31536000, immutable";
 const FORMATS: Record<string, Ext> = { jpeg: "jpg", png: "png", webp: "webp", gif: "gif" };
 const digest = (s: string) => createHash("sha256").update(s).digest();
 
-export function buildApp(config: Config, deps: AdminAuthDeps = {}) {
+export function buildApp(config: Config, deps: AdminAuthDeps & { build?: BuildInfo } = {}) {
   const app = Fastify();
+  const build = deps.build ?? loadBuildInfo();
+  const dashboardHtml = renderDashboard(build);
   const storage = new Storage(config.dataDir);
 
   const originAllowed = (origin: string) => {
@@ -41,9 +44,10 @@ export function buildApp(config: Config, deps: AdminAuthDeps = {}) {
   registerAdminAuth(app, config, storage, { ...deps, sso: deps.sso ?? ssoFromConfig(config.sso ?? {}, app.log, deps.fetchFn) });
 
   app.get("/health", async () => ({ status: "ok" }));
+  app.get("/version.json", async (_req, reply) => reply.header("Cache-Control", "no-store").send(build));
 
   const serveDashboard = async (_req: any, reply: any) => {
-    return reply.type("text/html; charset=utf-8").send(DASHBOARD_HTML);
+    return reply.type("text/html; charset=utf-8").send(dashboardHtml);
   };
   app.get("/admin", serveDashboard);
   app.get("/dashboard", serveDashboard);

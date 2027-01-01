@@ -17,6 +17,7 @@ Un proyecto = una API key (`API_KEY_<PROYECTO>` en el `.env`). El proyecto de la
 | DELETE | `/v1/<proyecto>/<public_id>` | key | `{result:"ok"}` o 404 `{result:"not found"}` (borra también las variantes) |
 | GET | `/v1/<proyecto>/list?prefix=&limit=&cursor=` | key | `{resources:[{public_id,format,bytes,created_at}], next_cursor}` |
 | GET | `/health` | pública | |
+| GET | `/version.json` | pública | version, sha, fecha, commit, builtAt (`Cache-Control: no-store`) |
 
 Transformaciones (separadas por coma, un solo segmento): `w_N`, `h_N` (1–4000), `c_limit` (no agranda, mantiene proporción), `c_fill` (recorta al tamaño exacto), `c_scale` (default), `q_auto` / `q_N` (1–100), `f_auto` (avif/webp según `Accept`, si no el formato original) o `f_jpg|png|webp|avif|gif`. Sin `f_`, el formato sale de la extensión de la URL. Una transformación desconocida responde 400. Las respuestas llevan `Cache-Control: public, max-age=31536000, immutable`.
 
@@ -52,3 +53,4 @@ Patrón de `payalert`: `deploy/docker-compose.yml` con labels de Traefik en la r
 Para agregar un proyecto: sumar `API_KEY_<NOMBRE>=<clave larga aleatoria>` a ese `.env` y redeployar.
 
 DNS: el hostname `img.tecnofusion.dev` debe existir como Public Hostname del túnel (destino `http://edge-traefik-1:80`). Ver BLUEPRINT.md.
+- Entorno de prueba: `deploy/docker-compose.test.yml`, aislado en `127.0.0.1:13940`, con clave de relleno y datos en memoria.
