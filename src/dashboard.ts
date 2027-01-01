@@ -11,7 +11,7 @@ const DASHBOARD_HTML = `<!DOCTYPE html>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <style>
+  <style nonce="__CSP_NONCE__">
     :root {
       --bg: #0b0f17;
       --surface: #121824;
@@ -327,7 +327,7 @@ const DASHBOARD_HTML = `<!DOCTYPE html>
 
   <footer id="app-version" data-sha="__APP_SHA__">v__APP_VERSION__ · __APP_SHA__</footer>
 
-  <script>
+  <script nonce="__CSP_NONCE__">
     (() => {${VERSION_WATCH_JS}${DELETE_DIALOG_JS}
       document.querySelector('#btn-update').addEventListener('click', () => location.reload());
       watchVersion({

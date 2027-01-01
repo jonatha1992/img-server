@@ -45,7 +45,8 @@ describe("versión del build", () => {
     assert.ok(body.includes(`data-sha="abcdef1">v${pkg.version} · abcdef1</footer>`));
     assert.match(body, /id="update-box" hidden/);
     assert.doesNotMatch(body, /__APP_/);
-    const script = /<script>([\s\S]*)<\/script>/.exec(body)?.[1] ?? "";
+    const script = /<script[^>]*>([\s\S]*)<\/script>/.exec(body)?.[1] ?? "";
+    assert.ok(script.includes("watchVersion("));
     assert.doesNotThrow(() => new Function(script));
   });
 
