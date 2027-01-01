@@ -1,26 +1,35 @@
 import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
-import Fastify from "fastify";
+import Fastify, { type FastifyReply } from "fastify";
 import sharp from "sharp";
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { type AdminAuthDeps, registerAdminAuth } from "./admin-auth.ts";
 import type { Config } from "./config.ts";
-import { DASHBOARD_HTML } from "./dashboard.ts";
+import { renderDashboard } from "./dashboard.ts";
+import { dashboardCsp, IMAGE_CSP, SECURITY_HEADERS } from "./security-headers.ts";
 import { ssoFromConfig } from "./sso.ts";
 import { type Ext, isValidId, Storage } from "./storage.ts";
 import {
   chooseFormat, CONTENT_TYPES, isTransformSegment, parseTransforms, render, type OutFmt,
 } from "./transforms.ts";
+import { type BuildInfo, loadBuildInfo } from "./version.ts";
 
 const IMMUTABLE = "public, max-age=31536000, immutable";
 const FORMATS: Record<string, Ext> = { jpeg: "jpg", png: "png", webp: "webp", gif: "gif" };
 const digest = (s: string) => createHash("sha256").update(s).digest();
 
-export function buildApp(config: Config, deps: AdminAuthDeps = {}) {
-  const app = Fastify();
+export function buildApp(config: Config, deps: AdminAuthDeps & { build?: BuildInfo } = {}) {
+  const app = Fastify({
+    // Las URL malformadas se rechazan antes de los hooks.
+    frameworkErrors: (err, _req, reply: FastifyReply) =>
+      void reply.headers(SECURITY_HEADERS).code(err.statusCode ?? 400).send({ error: err.message }),
+  });
+  app.addHook("onRequest", async (_req, reply) => void reply.headers(SECURITY_HEADERS));
+  const build = deps.build ?? loadBuildInfo();
+  const dashboardHtml = renderDashboard(build);
   const storage = new Storage(config.dataDir);
 
   const originAllowed = (origin: string) => {
@@ -41,9 +50,15 @@ export function buildApp(config: Config, deps: AdminAuthDeps = {}) {
   registerAdminAuth(app, config, storage, { ...deps, sso: deps.sso ?? ssoFromConfig(config.sso ?? {}, app.log, deps.fetchFn) });
 
   app.get("/health", async () => ({ status: "ok" }));
+  app.get("/version.json", async (_req, reply) => reply.header("Cache-Control", "no-store").send(build));
 
   const serveDashboard = async (_req: any, reply: any) => {
-    return reply.type("text/html; charset=utf-8").send(DASHBOARD_HTML);
+    const nonce = randomBytes(16).toString("base64");
+    return reply
+      .header("Content-Security-Policy", dashboardCsp(nonce))
+      .header("Cache-Control", "no-store")
+      .type("text/html; charset=utf-8")
+      .send(dashboardHtml.replaceAll("__CSP_NONCE__", nonce));
   };
   app.get("/admin", serveDashboard);
   app.get("/dashboard", serveDashboard);
@@ -134,7 +149,7 @@ export function buildApp(config: Config, deps: AdminAuthDeps = {}) {
     if (!original) return reply.code(404).send({ error: "not found" });
 
     const fmt: OutFmt = chooseFormat(spec, req.headers.accept ?? "", urlExt, original.ext);
-    reply.header("Cache-Control", IMMUTABLE).header("Content-Type", CONTENT_TYPES[fmt]);
+    reply.header("Cache-Control", IMMUTABLE).header("Content-Type", CONTENT_TYPES[fmt]).header("Content-Security-Policy", IMAGE_CSP);
     if (spec.f === "auto") reply.header("Vary", "Accept");
 
     if (!transforms && fmt === original.ext) return reply.send(createReadStream(original.path));
