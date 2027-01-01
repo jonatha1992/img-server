@@ -9,8 +9,6 @@ const STATE_COOKIE = "img_sso_state";
 const STATE_TTL_S = 600;
 const GENERIC_ERROR = "No se pudo iniciar sesión.";
 const SESSION_TTL_MS = 12 * 3600 * 1000;
-const INTROSPECT_TTL_MS = 5 * 60 * 1000;
-const INTROSPECT_RETRY_MS = 30 * 1000;
 const MAX_SESSIONS = 200;
 const LOGIN_MAX = 20;
 const LOGIN_WINDOW_MS = 60 * 1000;
@@ -21,8 +19,7 @@ type Session = {
   scope: "all" | string;
   ssoSessionId?: string;
   expiresAt: number;
-  checkedAt: number;
-  check?: Promise<void>;
+  check?: Promise<boolean | null>;
 };
 
 export type AdminAuthDeps = { sso?: ControlAppsSso; now?: () => number; fetchFn?: typeof fetch };
@@ -66,7 +63,7 @@ export function registerAdminAuth(app: FastifyInstance, config: Config, storage:
     while (sessions.size >= MAX_SESSIONS) sessions.delete(sessions.keys().next().value as string);
     const session: Session = {
       id: randomBytes(32).toString("hex"), csrf: randomBytes(16).toString("hex"),
-      scope, ssoSessionId, expiresAt: t + SESSION_TTL_MS, checkedAt: t,
+      scope, ssoSessionId, expiresAt: t + SESSION_TTL_MS,
     };
     sessions.set(session.id, session);
     return session;
@@ -78,10 +75,10 @@ export function registerAdminAuth(app: FastifyInstance, config: Config, storage:
     return undefined;
   }
 
-  async function refresh(s: Session): Promise<void> {
+  async function introspect(s: Session): Promise<boolean | null> {
     const active = await deps.sso?.introspect(s.ssoSessionId as string);
     if (active === false) sessions.delete(s.id);
-    else s.checkedAt = active === true ? now() : now() - INTROSPECT_TTL_MS + INTROSPECT_RETRY_MS;
+    return active ?? null;
   }
 
   async function authenticate(req: FastifyRequest, reply: FastifyReply): Promise<Session | undefined> {
@@ -92,17 +89,22 @@ export function registerAdminAuth(app: FastifyInstance, config: Config, storage:
       reply.code(401).send({ error: "sesión inválida" });
       return undefined;
     }
-    if (s.ssoSessionId && now() - s.checkedAt >= INTROSPECT_TTL_MS) {
-      s.check ??= refresh(s).finally(() => { s.check = undefined; });
-      await s.check;
-      if (!sessions.has(s.id)) {
-        reply.code(401).send({ error: "sesión revocada" });
-        return undefined;
-      }
-    }
     if (req.method !== "GET" && (typeof req.headers["x-csrf-token"] !== "string" || !safeEqual(s.csrf, req.headers["x-csrf-token"]))) {
       reply.code(403).send({ error: "csrf inválido" });
       return undefined;
+    }
+    if (s.ssoSessionId) {
+      s.check ??= introspect(s).finally(() => { s.check = undefined; });
+      const active = await s.check;
+      if (active === false) {
+        sessions.delete(s.id);
+        reply.code(401).send({ error: "sesión revocada" });
+        return undefined;
+      }
+      if (active === null) {
+        reply.code(503).send({ error: "no se pudo verificar el acceso, probá de nuevo" });
+        return undefined;
+      }
     }
     return s;
   }
@@ -179,10 +181,20 @@ export function registerAdminAuth(app: FastifyInstance, config: Config, storage:
   });
 
   app.post("/admin/logout", async (req, reply) => {
-    const s = await authenticate(req, reply);
-    if (!s) return;
+    const id = readCookie(req);
+    const s = id ? sessions.get(id) : undefined;
+    if (!s || s.expiresAt <= now()) {
+      if (s) sessions.delete(s.id);
+      return reply.code(401).send({ error: "sesión inválida" });
+    }
+    if (typeof req.headers["x-csrf-token"] !== "string" || !safeEqual(s.csrf, req.headers["x-csrf-token"])) {
+      return reply.code(403).send({ error: "csrf inválido" });
+    }
     sessions.delete(s.id);
-    if (s.ssoSessionId) await deps.sso?.logout(s.ssoSessionId);
+    if (s.ssoSessionId) {
+      try { await deps.sso?.logout(s.ssoSessionId); }
+      catch (err) { app.log.warn(`logout SSO falló: ${err instanceof Error ? err.message : "error"}`); }
+    }
     return reply.header("Set-Cookie", cookieHeader("", 0)).send({ ok: true });
   });
 

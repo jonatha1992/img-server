@@ -394,6 +394,10 @@ const DASHBOARD_HTML = `<!DOCTYPE html>
           state.csrf = '';
           checkAuth();
         }
+        if (res.status === 503) {
+          const data = await res.clone().json().catch(() => ({}));
+          showToast(data.error || 'No se pudo verificar el acceso, probá de nuevo', 'error');
+        }
         return res;
       }
 
