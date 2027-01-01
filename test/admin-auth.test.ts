@@ -138,31 +138,74 @@ describe("login SSO", () => {
 });
 
 describe("sesión", () => {
-  it("introspect cada 5 minutos exactos y se cachea en la sesión", async () => {
+  it("introspecta cada operación y comparte pedidos simultáneos", async () => {
     const app = makeApp();
     const { cookie } = await login(app);
     calls = [];
-    clock += 5 * 60_000 - 1;
     await app.inject({ method: "GET", url: "/admin/session", headers: { cookie } });
-    assert.equal(calls.length, 0);
-    clock += 1;
     await Promise.all([1, 2, 3].map(() => app.inject({ method: "GET", url: "/admin/session", headers: { cookie } })));
-    assert.equal(calls.length, 1);
-    assert.deepEqual(calls[0]?.body, { client_id: "img-server", client_secret: "shh", session_id: "sess-1" });
-    await app.inject({ method: "GET", url: "/admin/session", headers: { cookie } });
-    assert.equal(calls.length, 1);
+    assert.equal(calls.filter((call) => call.url.endsWith("/sso/introspect")).length, 2);
   });
 
-  it("active:false borra la sesión; un error transitorio la conserva", async () => {
+  it("con el SSO caído no ejecuta el borrado, responde 503 y se recupera sin volver a ingresar", async () => {
+    const app = makeApp();
+    const { cookie, csrf } = await login(app);
+    const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#123456" } }).png().toBuffer();
+    const form = new FormData();
+    form.append("file", new Blob([new Uint8Array(png)], { type: "image/png" }), "a.png");
+    const encoded = new Response(form);
+    const up = await app.inject({
+      method: "POST", url: "/v1/proya/upload", payload: Buffer.from(await encoded.arrayBuffer()),
+      headers: { "x-api-key": "key-a", "content-type": encoded.headers.get("content-type") ?? "" },
+    });
+    assert.equal(up.statusCode, 201, up.body);
+    const url = `/admin/s/v1/proya/${up.json().public_id as string}`;
+    const headers = { cookie, "x-csrf-token": csrf };
+
+    responder = () => { throw new Error("sin red"); };
+    const down = await app.inject({ method: "DELETE", url, headers });
+    assert.equal(down.statusCode, 503);
+    assert.deepEqual(down.json(), { error: "no se pudo verificar el acceso, probá de nuevo" });
+
+    responder = () => json(200, { active: true });
+    const list = await app.inject({ method: "GET", url: "/admin/s/v1/proya/list?limit=10", headers: { cookie } });
+    assert.ok(list.body.includes(up.json().public_id as string), "la imagen sigue estando");
+    assert.ok((await app.inject({ method: "DELETE", url, headers })).statusCode < 300);
+  });
+
+  it("valida el CSRF antes de consultar el SSO", async () => {
     const app = makeApp();
     const { cookie } = await login(app);
-    clock += 5 * 60_000;
+    calls = [];
+    assert.equal((await app.inject({ method: "DELETE", url: "/admin/s/v1/proya/x", headers: { cookie } })).statusCode, 403);
+    assert.equal(calls.length, 0);
+  });
+
+  it("cierra la sesión aunque el SSO esté caído, siempre con CSRF", async () => {
+    const app = makeApp();
+    const { cookie, csrf } = await login(app);
+    responder = () => { throw new Error("sin red"); };
+    assert.equal((await app.inject({ method: "POST", url: "/admin/logout", headers: { cookie } })).statusCode, 403);
+    assert.equal((await app.inject({ method: "POST", url: "/admin/logout", headers: { cookie, "x-csrf-token": csrf } })).statusCode, 200);
+    responder = () => json(200, { active: true });
+    assert.equal((await app.inject({ method: "GET", url: "/admin/session", headers: { cookie } })).statusCode, 401);
+  });
+
+  it("la sesión local de respaldo no consulta el SSO", async () => {
+    const app = makeApp();
+    responder = () => { throw new Error("sin red"); };
+    const { res, cookie } = await login(app, "admin-local");
+    assert.equal(res.statusCode, 200, res.body);
+    calls = [];
+    assert.equal((await app.inject({ method: "GET", url: "/admin/session", headers: { cookie } })).statusCode, 200);
+    assert.equal(calls.length, 0);
+  });
+
+  it("active:false borra la sesión y null da 503 sin borrarla", async () => {
+    const app = makeApp();
+    const { cookie } = await login(app);
     responder = () => json(500, {});
-    assert.equal((await app.inject({ method: "GET", url: "/admin/session", headers: { cookie } })).statusCode, 200);
-    clock += 5 * 60_000;
-    responder = () => json(200, { active: "no" });
-    assert.equal((await app.inject({ method: "GET", url: "/admin/session", headers: { cookie } })).statusCode, 200);
-    clock += 5 * 60_000;
+    assert.equal((await app.inject({ method: "GET", url: "/admin/session", headers: { cookie } })).statusCode, 503);
     responder = () => json(200, { active: false });
     assert.equal((await app.inject({ method: "GET", url: "/admin/session", headers: { cookie } })).statusCode, 401);
     responder = () => json(200, { active: true });
