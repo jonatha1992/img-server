@@ -3,6 +3,9 @@ services:
   img-server:
     build:
       context: ..
+      args:
+        GIT_SHA: ${GIT_SHA:-}
+        BUILD_DATE: ${BUILD_DATE:-}
     container_name: img-server
     restart: unless-stopped
     env_file: .env.prod

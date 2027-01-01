@@ -1,4 +1,8 @@
-export const DASHBOARD_HTML = `<!DOCTYPE html>
+import { DELETE_DIALOG_JS } from "./delete-dialog.ts";
+import { type BuildInfo } from "./version.ts";
+import { VERSION_WATCH_JS } from "./version-watch.ts";
+
+const DASHBOARD_HTML = `<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8">
@@ -52,7 +56,6 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     .brand { display: flex; align-items: center; gap: 0.75rem; text-decoration: none; color: inherit; min-height: 44px; }
     .brand-icon { width: 32px; height: 32px; background: var(--primary); border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: center; color: #fff; }
     .brand-title { font-weight: 700; font-size: 1.125rem; letter-spacing: -0.02em; }
-    .brand-badge { font-size: 0.75rem; font-weight: 600; background: var(--primary-subtle); color: var(--primary-text); padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(147, 197, 253, 0.3); }
     .header-actions { display: flex; align-items: center; gap: 0.75rem; }
     button, .btn {
       font-family: inherit; font-size: 0.875rem; font-weight: 600; padding: 0.5rem 1rem; border-radius: var(--radius-sm); border: 1px solid transparent; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
@@ -120,6 +123,29 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     @keyframes spin { to { transform: rotate(360deg); } }
     .state-box { background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius); padding: 3rem 1.5rem; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; color: var(--text-muted); }
     button, .btn, input, select { min-height: 36px; }
+    .confirm-dialog { margin: auto; width: calc(100% - 2rem); max-width: 420px; max-height: calc(100vh - 2rem); overflow-y: auto; padding: 0; background: var(--surface); color: var(--text-main); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+    .confirm-dialog::backdrop { background: rgba(11, 15, 23, 0.8); }
+    .confirm-body { padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem; }
+    .confirm-body h3 { font-size: 1.125rem; font-weight: 700; }
+    .confirm-body img { align-self: center; max-width: 100%; max-height: 160px; object-fit: contain; }
+    .confirm-name { font-family: 'JetBrains Mono', monospace; font-size: 0.8125rem; overflow-wrap: anywhere; }
+    .confirm-note { font-size: 0.875rem; color: var(--text-muted); }
+    .confirm-actions { display: flex; justify-content: flex-end; gap: 0.75rem; }
+    .confirm-actions button { min-height: 44px; }
+    .confirm-actions .btn-delete { background: var(--danger-hover); color: #fff; }
+    @media (prefers-reduced-motion: no-preference) { .confirm-dialog[open] { animation: update-in 220ms cubic-bezier(.23, 1, .32, 1); } }
+    footer { margin-top: auto; padding: 0.75rem 1rem; text-align: center; font-size: 0.75rem; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+    .update-box { position: fixed; left: 1rem; right: 1rem; bottom: 1rem; margin: 0 auto; max-width: 420px; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.625rem 0.625rem 0.625rem 1rem; background: var(--surface-card); border: 1px solid var(--border-focus); border-radius: var(--radius-sm); font-size: 0.875rem; z-index: 150; }
+    .update-box[hidden] { display: none; }
+    .update-box button { min-height: 40px; flex: none; }
+    body.has-update { padding-bottom: 5rem; }
+    body.has-update #toast-container { bottom: 6rem; }
+    body.has-update .modal-box { max-height: calc(100vh - 7rem); }
+    body.has-update .modal-overlay { padding-bottom: 5.5rem; }
+    @media (prefers-reduced-motion: no-preference) {
+      .update-box { animation: update-in 220ms cubic-bezier(.23, 1, .32, 1); }
+      @keyframes update-in { from { opacity: 0; transform: translateY(8px); } }
+    }
     @media (max-width: 640px), (pointer: coarse) {
       button, .btn, input, select { min-height: 44px; }
       .btn-sm { padding: 0.5rem 0.9rem; }
@@ -133,7 +159,6 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     <a href="/admin" class="brand">
       <div class="brand-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg></div>
       <span class="brand-title">img-server &bull; Console</span>
-      <span class="brand-badge">v1.0</span>
     </a>
     <div class="header-actions">
       <span id="auth-status" style="font-size: 0.8125rem; color: var(--text-muted);"></span>
@@ -187,7 +212,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
         <label for="select-project" style="font-size: 0.8125rem; font-weight: 600; color: var(--text-muted);">Proyecto:</label>
         <select id="select-project"></select>
         <input type="text" id="search-prefix" placeholder="Filtrar por prefijo o folder..." style="min-width: 220px;">
-        <button class="btn btn-secondary btn-sm" id="btn-refresh">↻ Actualizar</button>
+        <button class="btn btn-secondary btn-sm" id="btn-refresh">↻ Refrescar listado</button>
       </div>
       <div class="controls-right">
         <button class="btn btn-primary" id="btn-open-upload">+ Subir Imagen</button>
@@ -278,10 +303,41 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     </div>
   </div>
 
+  <dialog id="dialog-delete" class="confirm-dialog" aria-labelledby="delete-title" aria-describedby="delete-note">
+    <div class="confirm-body">
+      <h3 id="delete-title">¿Eliminar esta imagen?</h3>
+      <img id="delete-thumb" alt="">
+      <p class="confirm-name" id="delete-name"></p>
+      <p class="confirm-note" id="delete-note">Se borran el original y sus variantes. No se puede deshacer.</p>
+      <div class="confirm-actions">
+        <button type="button" class="btn btn-secondary" id="btn-delete-cancel" autofocus>Cancelar</button>
+        <button type="button" class="btn btn-delete" id="btn-delete-ok">Eliminar</button>
+      </div>
+    </div>
+  </dialog>
+
   <div id="toast-container"></div>
 
+  <div id="update-notice" role="status" aria-live="polite">
+    <div class="update-box" id="update-box" hidden>
+      <span>Hay una versión nueva disponible.</span>
+      <button type="button" class="btn btn-primary" id="btn-update">Actualizar</button>
+    </div>
+  </div>
+
+  <footer id="app-version" data-sha="__APP_SHA__">v__APP_VERSION__ · __APP_SHA__</footer>
+
   <script>
-    (() => {
+    (() => {${VERSION_WATCH_JS}${DELETE_DIALOG_JS}
+      document.querySelector('#btn-update').addEventListener('click', () => location.reload());
+      watchVersion({
+        sha: document.querySelector('#app-version').dataset.sha,
+        onNew: () => {
+          document.querySelector('#update-box').hidden = false;
+          document.body.classList.add('has-update');
+        },
+      });
+
       const state = {
         csrf: '',
         project: localStorage.getItem('img_project') || '',
@@ -491,28 +547,26 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
         }
       });
 
-      $('#btn-delete-img').addEventListener('click', async () => {
-        if (!state.selectedImage) return;
-        if (!confirm('¿Eliminar definitivamente ' + state.selectedImage.public_id + '?')) return;
-        const btn = $('#btn-delete-img');
-        btn.disabled = true;
-        try {
-          const res = await apiFetch('/admin/s/v1/' + encodeURIComponent(state.project) + '/' + state.selectedImage.public_id, {
-            method: 'DELETE',
-          });
-          if (res.ok) {
-            showToast('Imagen eliminada correctamente', 'success');
-            $('#modal-detail').style.display = 'none';
-            loadGallery();
-            loadStats();
-          } else {
-            showToast('Error al eliminar imagen (verificá permisos)', 'error');
-          }
-        } catch (err) {
-          showToast('Error de red al eliminar', 'error');
-        } finally {
-          btn.disabled = false;
-        }
+      setupDeleteDialog({
+        dialog: $('#dialog-delete'),
+        opener: $('#btn-delete-img'),
+        cancelBtn: $('#btn-delete-cancel'),
+        okBtn: $('#btn-delete-ok'),
+        toast: showToast,
+        onOpen: () => {
+          const { public_id, format } = state.selectedImage;
+          $('#delete-name').textContent = public_id + '.' + format;
+          $('#delete-thumb').src = '/' + state.project + '/image/upload/w_300/' + public_id + '.' + format;
+        },
+        remove: () => apiFetch('/admin/s/v1/' + encodeURIComponent(state.project) + '/' + state.selectedImage.public_id, {
+          method: 'DELETE',
+        }),
+        onDeleted: () => {
+          $('#modal-detail').style.display = 'none';
+          $('#btn-refresh').focus();
+          loadGallery();
+          loadStats();
+        },
       });
 
       // Modals close
@@ -686,3 +740,6 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
   </script>
 </body>
 </html>`;
+
+export const renderDashboard = ({ version, sha }: BuildInfo) =>
+  DASHBOARD_HTML.replaceAll("__APP_VERSION__", version).replaceAll("__APP_SHA__", sha);
