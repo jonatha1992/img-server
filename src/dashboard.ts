@@ -183,7 +183,7 @@ const DASHBOARD_HTML = `<!DOCTYPE html>
           </button>
         </div>
       </div>
-      <button class="btn btn-primary" id="btn-login" style="width: 100%;">Iniciar sesión</button>
+      <button class="btn btn-primary" id="btn-login" style="width: 100%;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/></svg>Iniciar sesión</button>
       <p id="login-error" role="alert" style="color: var(--danger); margin: 0.75rem 0 0; display: none;"></p>
     </div>
   </div>
@@ -215,7 +215,7 @@ const DASHBOARD_HTML = `<!DOCTYPE html>
         <button class="btn btn-secondary btn-sm" id="btn-refresh">↻ Refrescar listado</button>
       </div>
       <div class="controls-right">
-        <button class="btn btn-primary" id="btn-open-upload">+ Subir Imagen</button>
+        <button class="btn btn-primary" id="btn-open-upload"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/></svg>Subir imagen</button>
       </div>
     </section>
 
